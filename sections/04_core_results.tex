@@ -1,0 +1,71 @@
+\section{Core Results}
+\label{sec:core_results}
+
+\subsection{Known Changes (Tier T1)}
+\label{exp:known}
+
+The first series of experiments tested whether the LLM editor can edit the weights
+when it is told which parameter changed and to what value.
+
+This set of experiments is a baseline check, establishing that LLM editors are
+capable of writing knowledge about a system's parameters into its weights at all.
+All 30 Tier~T1 runs reduced error substantially across all three
+systems (Supplementary Fig.~\ref{fig:t1_gate}). Across the three systems, direct
+editing cuts median trajectory error by more than three orders of magnitude relative
+to the unadapted surrogate \meth{B0}---dropping from $2.68\times10^{-1}$ to
+$7.18\times10^{-5}$ on \sys{rxn}, $2.81\times10^{-1}$ to $5.67\times10^{-6}$ on \sys{mm},
+and $1.97\times10^{0}$ to $9.57\times10^{-4}$ on \sys{lv}. In general, full retraining of the
+model is still better, with \meth{B5} retraining on abundant fresh data beating
+the editor overall. These LLM-edited neural networks remained compactly perturbed,
+with the \sys{rxn} editor modifying only $4.4\%$ of the
+network's weights on average.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig2_mm_lv.pdf}
+  \caption{\textbf{Tier T3 on \sys{mm} and \sys{lv} (Gemini~4~Neon).} Median held-out trajectory NMSE vs.\ measurement budget on Hill-2 enzyme kinetics \sys{mm} (A) and \sys{lv} (B), compared against the \meth{B3} variants, \meth{B0}, \meth{B5}, and the median of the four gradient fine-tuning variants (\meth{B1}, \meth{B1\_reg}, \meth{B2}, \meth{B2\_lora}).}
+  \label{fig:g2_t3}
+\end{figure*}
+
+\subsection{Adaptation on \sys{rxn} (Tiers T2 and T3)}
+\label{exp:efficiency}
+\label{exp:extrapolation}
+
+The editor (Gemini~4~Neon) was next provided incomplete information. It was told either which parameters changed but not their values (Tier~T2), or only that the system changed (Tier~T3), with $n$ noisy measurements in both cases.
+
+Figure~\ref{fig:rxn_budget}A plots held-out error against gradient fine-tuning on \sys{rxn}. The LLM editor outperforms fine-tuning at every measurement budget $n$. This occurs because gradient fine-tuning overfits the scarce, noisy transitions, whereas the editor infers the underlying rate-constant changes from the dynamics. Comparing Tiers~T2 and~T3, we found that telling the editor which parameters changed yielded a modest improvement only at $n=8$. Once $n \ge 16$, T3 already achieves 100\% exact parameter identification on its own (Section~\ref{exp:identification}), so the T2 hint adds no information.
+
+Figure~\ref{fig:rxn_budget}B compares the same Tier-T3 runs against mechanistic least squares. The editor outperforms or matches least-squares variants across scarce-to-moderate budgets ($n=4$ to $32$) until large numbers of measurements are available: at $n=64$, enough points exist for sparse least squares (\meth{B3\_bic}) to average down measurement noise and outperform the editor. However, least squares requires knowing the functional form of the mechanism, which is generally not available, and requires running a numerical ODE solver at test time.
+
+We also checked extrapolation outside the narrow measurement window, evaluating over initial concentrations $\mathrm{A}_0, \mathrm{B}_0 \in [0.2, 2.0]$ instead of the adaptation box $[0.5, 1.5]$. At $n=8$, mean error grows by $1.42\times$ from inside to outside the box for the editor, versus $2.09\times$ for oracle \meth{B1\_reg} from a much worse starting error. Because the LLM editor accounts for the physical constraints of the system when editing the weights, it predicts realistic non-negative concentrations. Outside the measurement window, fine-tuning predicts negative concentrations on $16\%$ of rollout steps versus $0.03\%$ for the editor.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig3_rxn_struct.pdf}
+  \caption{\textbf{\sys{rxn\_struct}, $n=32$ (Gemini~4~Neon).} Held-out error across Tier~T4, physics-blind Tier~T3 (\texttt{no phys}), the strongest fine-tuning baseline (\meth{B2\_affine}, shown under both \texttt{oracle} and \texttt{fair} selection, where \texttt{oracle} is best), \meth{B3} variants, \meth{B0}, and \meth{B5}.}
+  \label{fig:t4_struct}
+\end{figure*}
+
+\subsection{Identification and Mechanistic Ablations}
+\label{exp:identification}
+\label{exp:mechanism}
+
+To identify the mechanisms behind these weight updates, we ran a series of ablations on
+the same chemical reaction (Supplementary Fig.~\ref{fig:ablations}A). The
+conditions included forbidding candidate evaluations before committing an edit
+(\texttt{singleshot}), restricting the editor to reading and writing files with
+no Python/NumPy calculations (\texttt{weights\_only}), withholding the stated
+governing equations (\texttt{nophysics}), and permuting hidden neurons
+(\texttt{perm0} and \texttt{perm1}) to ensure the model was not simply
+memorizing fixed weights. Across these ablations, median error increased modestly while staying within the same order of magnitude and roughly two orders of magnitude below fine-tuning: $6.97\times10^{-4}$ for default, $9.49\times10^{-4}$ for \texttt{singleshot} ($1.4\times$), $1.09\times10^{-3}$ for \texttt{nophysics} ($1.6\times$), and $1.70\times10^{-3}$ for \texttt{weights\_only} ($2.4\times$; Supplementary Fig.~\ref{fig:ablations}A). Under \texttt{singleshot} and \texttt{weights\_only}, reported probe evaluations dropped from $2.2$ to $0$ (Supplementary Fig.~\ref{fig:ablations}B), showing that the editor derives updates analytically rather than searching weight space blindly, though removing Python/NumPy calculations incurs a $2.4\times$ median error penalty. On the 5-cell hidden-unit permutation subset, \texttt{perm0} and \texttt{perm1} had $1.95\times$ higher median error than matched \texttt{default} ($7.29\times10^{-4}$ vs.\ $3.74\times10^{-4}$), while the means were nearly identical ($6.39\times10^{-3}$ and $6.43\times10^{-3}$ vs.\ $6.28\times10^{-3}$), confirming that the editor does not memorize fixed neuron indices.
+
+We also scored the editor's ability to identify exactly which parameters changed,
+grading a run as a success only if its report returned an exact set match with
+the shifted parameters. Exact identification was already high at scarce budgets---9/10 (90\%) at $n=4$ and 24/30 (80\%) across all three networks at $n=8$---and reached 100\% from $n=16$ onward (10/10 at $n=16$, 30/30 at $n=32$, and 10/10 at $n=64$). As
+expected, when stated equations were withheld under \texttt{nophysics}, exact
+parameter naming dropped to 0/10 (Supplementary Fig.~\ref{fig:ablations}B)
+even though trajectory error remained near $10^{-3}$. Finally, in almost every run
+on \sys{rxn}, the editor achieved these updates by editing only the output layer.
+Section~\ref{sec:frontier_results} tests whether LLM weight editing still
+succeeds when output-only edits are no longer enough or stated equations omit a
+reaction.

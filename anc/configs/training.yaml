@@ -1,0 +1,32 @@
+# Base surrogate training, fine-tuning, LoRA, and regularization grids.
+
+base_training:            # also used by B5 (retrain on abundant shifted data)
+  n_traj: 500             # training trajectories
+  states_per_traj: 40     # -> 20,000 (state, derivative) pairs
+  n_val_traj: 50          # separate trajectories -> 2,000 validation pairs
+  optimizer: adam
+  lr: 1.0e-3
+  batch_size: 256
+  max_steps: 20000
+  patience: 2000
+  val_every: 100
+  accept_val_nmse: 1.0e-3
+  accept_rollout_nmse: 1.0e-2
+
+finetune:                 # B1 / B1_reg / B2 / B2_lora
+  lrs: [1.0e-4, 1.0e-3, 1.0e-2]
+  steps: [20, 100, 500, 2000]
+  reg_lambdas: [1.0e-2, 1.0e-1, 1.0]
+  lora_rank: 2
+  lora_init_std: 0.01
+  fit_substeps: 10
+  dtype: float64
+  cv_max_folds: 64
+
+system_id:                # B3 nonlinear least squares through RK4 integrator
+  max_nfev: 400
+  multistart_factors: [1.0, 0.4, 2.5]
+  bounds: {lo: 1.0e-4, hi: 1.0e3}
+
+eval:
+  tau_mult: 3.0

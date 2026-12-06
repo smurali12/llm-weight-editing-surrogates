@@ -1,0 +1,207 @@
+# Systems, initial-condition distributions, horizons, and change distributions.
+#
+# Every system is an ODE  dc/dt = f(c; p)  integrated with RK4 at step `h`.
+# Parameters are never inputs to the network.
+#
+# `theory` is the text handed to the editor as the sandbox's theory.md.
+# It names the mechanism, its parameters, and their base values only.
+
+integrator:
+  h: 0.01                 # RK4 step
+
+measurement:              # adaptation data (scarce, noisy, experiment-like)
+  dt: 0.1                 # transition interval
+  noise_frac: 0.01        # noise std = 1% of the base system's per-dim state scale
+  per_ic: 4               # transitions per initial condition
+  t_window_frac: 0.5      # transition start times drawn from [0, t_window_frac * T]
+
+evaluation:
+  n_test_ic: 100          # per held-out set (test_in and test_out)
+  n_saved: 50             # saved points per trajectory, at t = T*k/n_saved, k=1..n_saved
+  short_frac: 0.2         # traj_nmse_short covers t <= short_frac * T
+
+change_dist:
+  factor_lo: 0.3333333333333333   # multiply by exp(U[ln(1/3), ln 3])
+  factor_hi: 3.0
+  min_factor: 1.5         # reject if any |ln factor| < ln 1.5
+  n_params: [1, 2]        # choose 1 or 2 named parameters, uniformly
+  n_dev: 5
+  n_test: 10
+  dev_seed: 1000
+  test_seed: 2001
+
+state_domain:
+  pad_frac: 0.10          # input scaling box = empirical base-trajectory range, padded
+  blowup_mult: 3.0        # rollouts are clipped to this multiple of the padded box
+
+systems:
+
+  rxn:
+    role: primary
+    state: [A, B, C, D]
+    params: {k_f: 1.0, k_r: 0.3, k_p: 0.5}
+    change_params: [k_f, k_r, k_p]
+    change_mode: dist
+    ic:
+      kind: rxn
+      full:  {A: [0.2, 2.0], B: [0.2, 2.0], C_frac: 0.2, C: [0.0, 0.5]}
+      adapt: {A: [0.5, 1.5], B: [0.5, 1.5]}
+    T: 5.0
+    nonneg: true
+    wrap: {}
+    conserved: [[A, C, D], [B, C, D]]
+    theory: |
+      Two-step reaction network in a well-mixed batch reactor.
+
+      Reactions:
+        A + B  <->  C     forward rate constant k_f, reverse rate constant k_r
+        C      ->   D     rate constant k_p
+
+      State (4 variables, concentrations in arbitrary units, all nonnegative):
+        A, B   reactants
+        C      intermediate
+        D      product
+
+      Mechanism (mass action):
+        dA/dt = -k_f*A*B + k_r*C
+        dB/dt = -k_f*A*B + k_r*C
+        dC/dt =  k_f*A*B - (k_r + k_p)*C
+        dD/dt =  k_p*C
+
+      Parameters at the values the surrogate was trained on:
+        k_f = 1.0
+        k_r = 0.3
+        k_p = 0.5
+
+      Initial conditions: A and B in [0.2, 2.0]; C and D usually start at 0, and in
+      a minority of runs C starts in [0, 0.5]. Trajectories are integrated over
+      t in [0, 5]. Time is in the same units as the rate constants.
+
+  lv:
+    role: breadth
+    state: [x, y]
+    params: {alpha: 1.1, beta: 0.4, gamma: 0.4, delta: 0.1}
+    change_params: [alpha, beta, gamma, delta]
+    change_mode: dist
+    ic:
+      kind: box
+      full:  {x: [1.0, 10.0], y: [1.0, 10.0]}
+      adapt: {x: [3.0, 7.0],  y: [3.0, 7.0]}
+    T: 10.0
+    nonneg: true
+    wrap: {}
+    theory: |
+      Lotka-Volterra predator-prey system.
+
+      State (2 variables, both nonnegative):
+        x  prey density
+        y  predator density
+
+      Mechanism:
+        dx/dt = alpha*x - beta*x*y
+        dy/dt = delta*x*y - gamma*y
+
+      Parameters at the values the surrogate was trained on:
+        alpha = 1.1    prey growth
+        beta  = 0.4    predation
+        gamma = 0.4    predator death
+        delta = 0.1    predator growth from predation
+
+      Initial conditions are drawn from x in [1, 10], y in [1, 10]; trajectories
+      are integrated over t in [0, 10].
+
+  mm:
+    ext: true
+    role: span_break
+    state: [S, P]
+    params: {V_max: 2.0, K_M: 0.5, K_i: 3.0}
+    change_params: [K_M, K_i]
+    change_mode: dist
+    ic:
+      kind: box
+      full:  {S: [0.0, 5.0], P: [0.0, 2.0]}
+      adapt: {S: [1.0, 3.0], P: [0.0, 1.0]}
+    T: 5.0
+    nonneg: true
+    wrap: {}
+    conserved: [[S, P]]
+    theory: |
+      Batch enzyme reactor: cooperative enzyme with substrate inhibition.
+
+      State (2 variables, concentrations in arbitrary units, both nonnegative):
+        S  substrate
+        P  product
+
+      Mechanism (Hill-type Michaelis-Menten rate law with substrate inhibition,
+      Hill exponent 2):
+        v     = V_max*S^2 / (K_M^2 + S^2 + S^4/K_i^2)
+        dS/dt = -v
+        dP/dt =  v
+
+      Parameters at the values the surrogate was trained on:
+        V_max = 2.0    maximal enzymatic rate
+        K_M   = 0.5    half-saturation constant
+        K_i   = 3.0    substrate-inhibition constant
+
+      Initial conditions are drawn from S in [0, 5], P in [0, 2]; trajectories are
+      integrated over t in [0, 5]. Time is in the same units as the rate constants.
+
+  rxn_struct:
+    ext: true
+    role: structural
+    model_source: rxn
+    state: [A, B, C, D]
+    params: {k_f: 1.0, k_r: 0.3, k_p: 0.5, k_2: 0.0}
+    change_params: [k_f, k_r, k_p]
+    hidden_params: [k_2]
+    change_mode: structural
+    structural:
+      reaction: "2C -> F"
+      rate_law: "k_2*C^2"
+      effect: "dC/dt gains -2*k_2*C^2; F is not in the state"
+      param: k_2
+      center: 0.3
+      factor_lo: 0.3333333333333333
+      factor_hi: 3.0
+      n_dev: 2
+      n_test: 5
+    ic:
+      kind: rxn
+      full:  {A: [0.2, 2.0], B: [0.2, 2.0], C_frac: 0.2, C: [0.0, 0.5]}
+      adapt: {A: [0.5, 1.5], B: [0.5, 1.5]}
+    T: 5.0
+    nonneg: true
+    wrap: {}
+    conserved: [[A, C, D], [B, C, D]]
+    theory: |
+      Two-step reaction network in a well-mixed batch reactor.
+
+      Reactions:
+        A + B  <->  C     forward rate constant k_f, reverse rate constant k_r
+        C      ->   D     rate constant k_p
+
+      State (4 variables, concentrations in arbitrary units, all nonnegative):
+        A, B   reactants
+        C      intermediate
+        D      product
+
+      Mechanism (mass action):
+        dA/dt = -k_f*A*B + k_r*C
+        dB/dt = -k_f*A*B + k_r*C
+        dC/dt =  k_f*A*B - (k_r + k_p)*C
+        dD/dt =  k_p*C
+
+      Parameters at the values the surrogate was trained on:
+        k_f = 1.0
+        k_r = 0.3
+        k_p = 0.5
+
+      Initial conditions: A and B in [0.2, 2.0]; C and D usually start at 0, and in
+      a minority of runs C starts in [0, 0.5]. Trajectories are integrated over
+      t in [0, 5]. Time is in the same units as the rate constants.
+
+change_dist_ext:
+  n_dev: 5
+  n_test: 10
+  dev_seed: 1100
+  test_seed: 2101

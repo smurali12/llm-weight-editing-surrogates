@@ -1,0 +1,84 @@
+"""Numpy interface to the network. Read this first.
+
+theta is a dict of arrays: W0, b0, W1, b1, ... where W{i} has shape
+(fan_in, fan_out) and b{i} shape (fan_out,). Hidden layers use tanh; the output
+layer is linear. arch.json holds the layer sizes and the fixed input/output
+scaling, which you should not change.
+
+    theta = load("theta0.npz")
+    dCdt  = predict(theta, C)                  # C: (N, d) states -> (N, d) derivatives
+    traj  = rollout(theta, c0, 0.01, 10)       # 10 RK4 steps of size 0.01
+    save("out/theta1.npz", theta)
+
+predict maps a batch of states, in physical units, to time derivatives in
+physical units. rollout(theta, c0, dt, n_steps) takes n_steps RK4 steps of size
+dt starting from c0 and returns every intermediate state, shape
+(n_ic, n_steps, d) -- so advancing a measured transition of length 0.1 with ten
+sub-steps is rollout(theta, c_t, 0.01, 10)[:, -1, :].
+"""
+
+import json
+import os
+
+import numpy as np
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+
+with open(os.path.join(_HERE, "arch.json")) as _fh:
+    ARCH = json.load(_fh)
+
+STATE_NAMES = ARCH["state_names"]
+INPUT_LO = np.array(ARCH["input_lo"], dtype=float)
+INPUT_HI = np.array(ARCH["input_hi"], dtype=float)
+OUTPUT_MEAN = np.array(ARCH["output_mean"], dtype=float)
+OUTPUT_STD = np.array(ARCH["output_std"], dtype=float)
+__WRAP__
+
+
+def load(path="theta0.npz"):
+    with np.load(os.path.join(_HERE, path) if not os.path.isabs(path) else path) as z:
+        return {k: np.array(z[k], dtype=float) for k in z.files}
+
+
+def save(path, theta):
+    np.savez(path, **{k: np.asarray(v, dtype=float) for k, v in theta.items()})
+
+
+def n_layers(theta):
+    return sum(1 for k in theta if k.startswith("W"))
+
+
+def predict(theta, C):
+    """States (N, d) in physical units -> time derivatives (N, d)."""
+    C = np.atleast_2d(np.asarray(C, dtype=float))
+    h = 2.0 * (C - INPUT_LO) / (INPUT_HI - INPUT_LO) - 1.0
+    L = n_layers(theta)
+    for i in range(L):
+        h = h @ theta["W%d" % i] + theta["b%d" % i]
+        if i < L - 1:
+            h = np.tanh(h)
+    return h * OUTPUT_STD + OUTPUT_MEAN
+
+
+def rollout(theta, c0, dt, n_steps):
+    """n_steps RK4 steps of size dt. Returns (n_ic, n_steps, d), excluding t=0."""
+    c = np.atleast_2d(np.asarray(c0, dtype=float)).copy()
+    out = []
+    for _ in range(int(n_steps)):
+        k1 = predict(theta, c)
+        k2 = predict(theta, c + 0.5 * dt * k1)
+        k3 = predict(theta, c + 0.5 * dt * k2)
+        k4 = predict(theta, c + dt * k3)
+        c = c + (dt / 6.0) * (k1 + 2 * k2 + 2 * k3 + k4)
+        c = _wrap(c)
+        out.append(c.copy())
+    return np.stack(out, axis=1)
+
+
+def load_measurements(path="measurements.csv"):
+    """Returns (c_t, dt, c_next) from measurements.csv."""
+    p = os.path.join(_HERE, path) if not os.path.isabs(path) else path
+    rows = np.genfromtxt(p, delimiter=",", skip_header=1)
+    rows = np.atleast_2d(rows)
+    d = len(STATE_NAMES)
+    return rows[:, :d], rows[:, d], rows[:, d + 1:]

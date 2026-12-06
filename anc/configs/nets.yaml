@@ -1,0 +1,12 @@
+# Surrogate network architecture per system.
+#
+# tanh hidden layers with a linear output layer. Inputs are scaled affinely from
+# the empirical state domain to [-1, 1]; outputs (derivatives) are standardized by
+# the base system's derivative mean and standard deviation. Both scaling statistics
+# live in norm.json and remain frozen across perturbations.
+# rxn_struct reuses rxn's trained networks (via systems.yaml model_source).
+
+nets:
+  rxn:        {hidden: [64, 64], activation: tanh, n_nets: 3}
+  lv:         {hidden: [64, 64], activation: tanh, n_nets: 3}
+  mm:         {hidden: [64, 64], activation: tanh, n_nets: 3}

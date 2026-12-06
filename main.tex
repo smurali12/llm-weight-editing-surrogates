@@ -1,0 +1,37 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage{iftex}
+\ifPDFTeX\pdfoutput=1\fi
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+\fi
+\usepackage{cs_workshop}
+\IfFileExists{placeins.sty}{\usepackage{placeins}}{\providecommand{\FloatBarrier}{\clearpage}}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,citecolor=workshopblue,linkcolor=workshopblue,urlcolor=workshopblue]{hyperref}
+
+\newcommand{\meth}[1]{\texttt{#1}}
+\newcommand{\sys}[1]{\texttt{#1}}
+
+\title{LLM Weight Editing of Scientific Surrogates}
+\icmltitlerunning{LLM Weight Editing of Scientific Surrogates}
+\author{Sriram Murali}
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+\input{sections/00_abstract}
+\input{sections/01_introduction}
+\input{sections/02_related_work}
+\input{sections/03_methods}
+\input{sections/04_core_results}
+\input{sections/05_beyond_output_edits}
+\input{sections/06_discussion}
+\input{sections/07_references}
+\input{sections/08_supplementary}
+
+\end{document}

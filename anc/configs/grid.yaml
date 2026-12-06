@@ -1,0 +1,39 @@
+# Experimental measurement budgets, knowledge tiers, replicates, and ablations.
+
+budgets: [4, 8, 16, 32, 64]
+reps: [0, 1, 2]
+
+tiers:
+  T1: {prompt: t1_known.md,       tells: value,     measurements: false}
+  T2: {prompt: t2_param_known.md, tells: parameter, measurements: true}
+  T3: {prompt: t3_unknown.md,     tells: nothing,   measurements: true}
+  T4: {prompt: t4_structural.md,  tells: nothing,   measurements: true}
+
+baselines:
+  systems: [rxn, mm, lv, rxn_struct]
+  methods: [B0, B1, B1_reg, B2, B2_lora, B3, B5]
+  full_grid_reps: [0]
+  extra_reps: {reps: [1, 2], budgets: [8], nets: [0]}
+
+ablations:
+  system: rxn
+  changes: test
+  tier: T3
+  n: 8
+  nets: [0]
+  reps: [0]
+  variants:
+    - {variant: default}
+    - {variant: singleshot, prompt: singleshot_variant.md}
+    - {variant: nophysics, prompt: nophysics_variant.md}
+    - {variant: weights_only, allowed_tools: "Read,Write"}
+  permutation: {n_changes: 5, n_perms: 2}
+
+rxn_struct:
+  system: rxn_struct
+  changes: test
+  tier: T4
+  n: [32]
+  nets: [0, 1, 2]
+  reps: [0]
+  variant: struct

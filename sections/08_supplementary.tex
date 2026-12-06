@@ -1,0 +1,22 @@
+\clearpage\onecolumn
+\section*{Supplementary Information}
+\setcounter{figure}{0}
+\renewcommand{\figurename}{Supplementary Figure}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\theHfigure}{S\arabic{figure}}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/figS1_known_changes.pdf}
+  \caption{\textbf{Known changes (T1, Gemini~4~Neon).} Out-of-box error across 10 runs per system (zero measurements) for \meth{B0}, the LLM editor, and \meth{B5} on \sys{rxn}, \sys{mm}, and \sys{lv}.}
+  \label{fig:t1_gate}
+\end{figure}
+\FloatBarrier
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/figS2_ablations.pdf}
+  \caption{\textbf{Ablations on \sys{rxn} (T3, Gemini~4~Neon).} (A) Out-of-box error per run across the $10$-cell single-network default/single-shot/weights-only/no-physics arms and the $5$-cell permutation subset; bars mark medians and diamonds mark means. (B) Exact parameter-set identification rate and mean reported probe evaluations.}
+  \label{fig:ablations}
+\end{figure}
+\FloatBarrier

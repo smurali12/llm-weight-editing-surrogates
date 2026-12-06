@@ -1,0 +1,158 @@
+\section{Background}
+\label{sec:background}
+
+Suppose we have a neural network trained on a system $S$. Given a large amount
+of data simulating $S$, the network generally predicts $S$ well. If the system is
+then perturbed, the original network no longer does.
+
+If we can only collect a few measurements of the new system because
+measurements are slow or expensive, there are two options. First, we can
+fine-tune the surrogate by running gradient descent on the new data; however,
+with so little data there is no meaningful train--validation split left to hold out,
+and the fit tends to overfit a small, noisy sample. Alternatively, we can let
+an LLM edit the weights of the network directly: an editor can account for the
+uncertainty that comes with a small number of measurements and can hypothesize
+which mechanism changed.
+
+In this work we test whether direct LLM weight editing beats gradient fine-tuning at low measurement budgets, generalizes better outside a narrow measurement box in state space, and identifies which parameter or missing reaction mechanism changed.
+
+\section{Methods}
+\label{sec:methods}
+
+\subsection{System and surrogate}
+
+\begin{table*}[t]
+  \centering
+  \caption{Details of the systems studied in this work, showing the governing equations, network sizes, and which parameters are changed when each system is perturbed.}
+  \label{tab:systems}
+  \footnotesize
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{@{}l l p{5.2cm} p{4.2cm} p{2.5cm}@{}}
+    \toprule
+    System & State & Stated equations & Perturbed parameter & Network (weights, nets) \\
+    \midrule
+    \sys{rxn} & $(A,B,C,D)$ &
+      $\dot{A}=\dot{B}=-k_f AB+k_r C$, \newline $\dot{C}=k_f AB-(k_r+k_p)C,\; \dot{D}=k_p C$ &
+      Shifts in one or two of $(k_f,k_r,k_p)$ &
+      $4{\to}64{\to}64{\to}4$ \newline ($4{,}740$, 3 nets) \\
+    \addlinespace[3pt]
+    \sys{mm} & $(S, P)$ &
+      $v = \frac{V_{\max} S^2}{K_M^2 + S^2 + S^4/K_i^2},\; \dot{S}=-v,\; \dot{P}=v$ &
+      Shifts in one or two of $(K_M, K_i)$ ($V_{\max}$ fixed) &
+      $2{\to}64{\to}64{\to}2$ \newline ($4{,}482$, 3 nets) \\
+    \addlinespace[3pt]
+    \sys{lv} & $(x, y)$ &
+      $\dot{x}=\alpha x - \beta xy,\; \dot{y}=\delta xy - \gamma y$ &
+      Shifts in one or two of $(\alpha,\beta,\gamma,\delta)$ &
+      $2{\to}64{\to}64{\to}2$ \newline ($4{,}482$, 3 nets) \\
+    \addlinespace[3pt]
+    \sys{rxn\_struct} & $(A,B,C,D)$ &
+      $\dot{A}=\dot{B}=-k_f AB+k_r C$, \newline $\dot{C}=k_f AB-(k_r+k_p)C,\; \dot{D}=k_p C$ &
+      Added $2\mathrm{C}\to\mathrm{F}$ side reaction &
+      Uses \sys{rxn} nets \newline ($4{,}740$, 3 nets) \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table*}
+
+The main system is a simulated two-step chemical reaction in a stirred tank,
+\begin{equation*}
+  \mathrm{A} + \mathrm{B}
+    \;\underset{k_r}{\overset{k_f}{\rightleftharpoons}}\;
+  \mathrm{C},
+  \qquad
+  \mathrm{C} \;\xrightarrow{\;k_p\;}\; \mathrm{D},
+\end{equation*}
+with forward rate $k_f$, reverse rate $k_r$ and product rate $k_p$. The state is
+four numbers: the concentration of each species. We refer to this system as
+\sys{rxn}.
+
+Beyond \sys{rxn}, we evaluate three additional mechanisms:
+Hill-2 enzyme kinetics with substrate inhibition (\sys{mm}) whose shifted denominator
+constants break affine output-layer closure, Lotka--Volterra predator--prey
+dynamics (\sys{lv}) requiring coordinated input--output rescaling, and
+\sys{rxn\_struct}, where an unlisted dimerization sink $2\mathrm{C}\to\mathrm{F}$
+is added to \sys{rxn}. Table~\ref{tab:systems} summarizes all four dynamical systems
+evaluated in this work.
+
+For each system, we train 3 independently initialized surrogate networks (listed as ``3 nets'' in Table~\ref{tab:systems}) on $20{,}000$ simulated data points: a $4\times 64\times 64\times 4$ fully connected network with $\tanh$
+activations on the four-species reactions (and matching two-state architectures on
+\sys{mm} and \sys{lv}). The system is then \emph{perturbed}.
+
+On \sys{rxn}, the state at any point is described by $(\mathrm{A}, \mathrm{B}, \mathrm{C}, \mathrm{D})$,
+where all concentrations are non-negative. Trajectories are integrated with the
+Runge--Kutta~4 method at step $h = 0.01$ over a horizon $T = 5$ ($500$ steps).
+The law of mass action defines the vector field $f$ as $\dot{\mathrm{A}} = \dot{\mathrm{B}} = -k_f \mathrm{A}\mathrm{B} + k_r \mathrm{C}$, $\dot{\mathrm{C}} = k_f \mathrm{A}\mathrm{B} - (k_r + k_p)\mathrm{C}$, and $\dot{\mathrm{D}} = k_p \mathrm{C}$.
+
+The reaction is initialized with $\mathrm{A}_0$ and $\mathrm{B}_0$ drawn
+uniformly from $[0.2, 2.0]$ and $\mathrm{C}_0 = \mathrm{D}_0 = 0$, except for
+$20\%$ of runs where $\mathrm{C}_0$ is drawn uniformly from $[0, 0.5]$.
+For the adaptation box from which measurements are drawn, $\mathrm{A}_0$ and
+$\mathrm{B}_0$ are drawn uniformly from $[0.5, 1.5]$ with $\mathrm{C}_0 = 0$.
+
+The baseline rate constants are $k_f = 1.0$, $k_r = 0.3$, and $k_p = 0.5$. The
+surrogate replaces $f$ and predicts time derivatives,
+$\hat{\dot{\mathbf{c}}} = G(\mathbf{c})$, from the state $\mathbf{c}$. Inputs
+are normalized to $[-1, 1]$ so the $\tanh$ activations operate in their smooth
+regime.
+
+The training set consists of $500$ trajectories, $40$ sample times each, leading
+to $20{,}000$ state--derivative pairs. $2{,}000$ more validation pairs are
+selected from held-out trajectories. Adam is used with learning rate $10^{-3}$,
+batch size $256$, and up to $20{,}000$ steps with early stopping at patience $2000$.
+
+Perturbations are generated by uniformly choosing one or two rate parameters
+(such as $\{k_f, k_r, k_p\}$ on \sys{rxn}) and multiplying each chosen parameter
+by $\rho = \exp(u)$ with $u \sim \mathrm{Uniform}(\ln(1/3), \ln 3)$, redrawing any
+factor $\rho$ with $|\ln \rho| < \ln 1.5$. Five single-parameter
+changes and five two-parameter changes are generated per system.
+
+
+\subsection{Measurements}
+
+Measurements of the perturbed system consist of observed transition triples
+$(\mathbf{c}(t),\allowbreak \Delta t,\allowbreak \mathbf{c}(t + \Delta t))$
+with $\Delta t = 0.1$, with both state endpoints corrupted by Gaussian noise whose standard deviation equals $1\%$ of each state variable's empirical standard deviation across base-system trajectories, then clipped to non-negative concentrations.
+Measurements are split over $\lceil n/4 \rceil$ initial conditions drawn from the
+adaptation box, $4$ measurements each, at random start times in $[0, T/2]$,
+across measurement budgets $n \in \{4, 8, 16, 32, 64\}$.
+
+Each experiment was assigned to one of four knowledge tiers differing in what the editor is told: under \textbf{T1}, the editor is told which parameters changed and their new values and receives zero measurements; under \textbf{T2}, it is told which parameters changed but not their new values and receives $n$ noisy endpoint measurements; under \textbf{T3}, it receives only the $n$ noisy endpoint measurements with no hint about which parameters changed; and under \textbf{T4}, it receives the same information as T3 plus a note that an unmodeled process missing from the stated equations may be present.
+
+Unless noted otherwise, rollout error is measured by held-out trajectory normalized mean squared error (NMSE) over $100$ held-out trajectories sampled at $50$ evenly spaced times on $[0, T]$: $\mathrm{NMSE} = \frac{1}{d}\sum_{j=1}^{d} \mathrm{MSE}_j / \sigma_j^2$, where $\mathrm{MSE}_j$ is the mean squared rollout error for state coordinate $j$ and $\sigma_j^2$ is its true variance pooled across the held-out test sets.
+
+\subsection{Baselines}
+
+We compare direct weight editing against two baseline families alongside the
+original unedited network (\meth{B0}) and an abundant-data reference (\meth{B5},
+which retrains a fresh surrogate on $20{,}000$ shifted state--derivative
+pairs as an upper bound and leakage check). The physics-blind family updates the pretrained network without governing equations: four gradient fine-tuning variants---full fine-tuning (\meth{B1}), anchor-regularized full fine-tuning (\meth{B1\_reg}), last-layer-only updates (\meth{B2}), and low-rank adaptation (\meth{B2\_lora})---each run under two selection rules (\texttt{fair}: leave-one-out cross-validation over the $n$ noisy measurements; \texttt{oracle}: test-error checkpoint selection), giving 8 gradient fine-tuning baselines. On \sys{rxn\_struct}, we additionally evaluate a 20-parameter full output affine map (\meth{B2\_affine}, a $4\times 4$ linear transformation plus $4$ biases on four-state systems) absorbed into the final linear layer (\texttt{W2}, \texttt{b2}).
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig1_rxn_budget.pdf}
+  \caption{\textbf{\sys{rxn} budget curves (Gemini~4~Neon).} Median held-out error vs.\ budget for the Tier-T3 editor against gradient fine-tuning (A) and mechanistic least squares (B) on identical paired cell populations ($10, 30, 10, 30, 10$). Panel~A plots all four \texttt{fair} gradient fine-tuning variants plus the strongest \texttt{oracle} variant (\meth{B1\_reg}); the remaining three \texttt{oracle} curves are omitted for legibility.}
+  \label{fig:rxn_budget}
+\end{figure*}
+
+In contrast, the mechanistic \meth{B3} family receives the stated equations:
+\meth{B3\_dense} fits all rate constants simultaneously by nonlinear least
+squares, while \meth{B3\_bic} selects a sparse subset via the Bayesian
+Information Criterion. Grey-box variants (\meth{B3\_grey} and
+\meth{B3\_grey\_bic}) keep the frozen pretrained network and add a fitted
+mechanistic residual. Because standard \meth{B3} and \meth{B3\_grey} baselines
+integrate the ODE at test time rather than producing a standalone surrogate,
+we also evaluate folded variants (\meth{\_fold}) that regress a linear output
+correction across $200$ autonomous base-network rollouts and fold it into
+\texttt{W2} and \texttt{b2}.
+
+\subsection{Scope and audit}
+
+Our full experimental sweep evaluates Gemini 4 Neon as the primary weight editor, benchmarked head-to-head
+against GPT-6 Astra and Claude Opus 5.5. Each cell is an independent blinded sandbox run with its own context and
+opaque room identifier. All target trajectories are synthetic simulations under
+Gaussian observation noise. The LLM editor had zero access to ground-truth
+parameters, held-out test data, or the simulator, but could inspect sandbox
+files and run Python/NumPy to test edits. Automated transcript audits
+across all completed runs verified 0 sandbox-boundary,
+optimizer/autodiff, or automated weight-search violations.

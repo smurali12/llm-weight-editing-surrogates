@@ -1,0 +1,68 @@
+# Sparse mechanistic least-squares, grey-box, folded, and output-affine baselines.
+
+version: ext-v1
+
+output: results/baselines_ext.jsonl
+checkpoint_dir: results/baselines_ext_ckpt
+
+paired:
+  systems: [rxn]
+  splits: [test]
+  budgets: [4, 8, 16, 32, 64]
+  sources:
+    - results/baselines.jsonl
+    - results/runs.jsonl
+  finetune_scope: editor_paired
+  editor_sources:
+    - results/runs.jsonl
+
+new_systems:
+  systems: [mm, lv, rxn_struct]
+  splits: [test]
+  budgets: [4, 8, 32]
+  nets: all
+  reps: [0]
+  methods:
+    - B0
+    - B5
+    - B1
+    - B1_reg
+    - B2
+    - B2_lora
+    - B3_dense
+    - B3_bic
+    - B3_grey
+    - B3_grey_bic
+    - B3_grey_fold
+    - B3_grey_bic_fold
+    - B2_affine
+
+methods:
+  - B3_dense
+  - B3_bic
+  - B3_grey
+  - B3_grey_bic
+  - B3_grey_fold
+  - B3_grey_bic_fold
+  - B2_affine
+
+subset_selection:
+  criteria: [bic]
+  max_subset_size: null
+
+thresholds: [0.1, 0.2, 0.333]
+
+grey_fold:
+  n_ic: 200
+  ok_rel_resid: 1.0e-2
+
+b2_reg:
+  lrs: [1.0e-4, 1.0e-3, 1.0e-2]
+  lambdas: [1.0e-2, 1.0e-1, 1.0, 10.0]
+
+b2_affine:
+  lrs: [1.0e-4, 1.0e-3, 1.0e-2]
+  lambdas: [0.0, 1.0e-3, 1.0e-2, 1.0e-1]
+  ranks:
+    B2_affine: null
+  lowrank_init_std: 0.01

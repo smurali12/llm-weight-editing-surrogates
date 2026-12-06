@@ -1,0 +1,17 @@
+\section{Introduction}
+
+A major bottleneck in scientific discovery is the time and cost of measuring a
+system. Trained models of such systems generally already exist, but as new
+measurements are collected, retraining those models is often infeasible, and
+retraining on a handful of new points tends to overfit. This paper offers an
+alternative: using frontier large language models to update model weights
+from new information, without fine-tuning or retraining.
+
+Concretely, we have frontier LLMs edit the weights of neural
+surrogates trained on small simulated chemical reactions and related dynamical
+systems.
+
+To test direct weight editing, we introduce a sandbox benchmark in which the
+frontier LLMs inspect the weights of a trained neural surrogate, its governing
+equations, and a few noisy measurements, and then directly write updated
+weights without gradient descent.

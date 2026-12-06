@@ -1,0 +1,32 @@
+\section{Related Work}
+\label{sec:related}
+
+\textbf{Parameter Editing.} In the past, neural network parameters have largely
+been treated as fixed after training. Some exceptions exist, such as hypernetworks~\cite{ha2017hypernetworks}, which train an auxiliary network to generate task-conditioned weights, and equivariant weight-space architectures~\cite{navon2023equivariant}, which train a meta-network over a large dataset of checkpoints; both require upfront meta-training over a task or checkpoint distribution. Task arithmetic~\cite{ilharco2023taskarithmetic} edits pretrained models by adding weight-space vectors derived from fine-tuned checkpoints, but still requires gradient-based fine-tuning on each target task. Recently, Takehi
+et~al.~\citeyearpar{takehi2026wsp} demonstrated the weight-space programming concept,
+showing that frontier LLMs can inspect and edit the weights of a neural network
+directly without gradient updates, including improving math performance by
+fixing degenerate reasoning loops in \mbox{open-weight} Qwen models.
+
+\textbf{LLMs for Scientific Discovery.} A separate line of work uses LLMs for
+scientific discovery and optimization. For example, OPRO~\cite{yang2024opro}
+prompts an LLM repeatedly to iterate on proposed solutions, while
+FunSearch~\cite{romeraparedes2024funsearch} runs long evolutionary loops with an
+LLM and automated scoring, and recent frameworks such as LLM-SR~\cite{shojaee2025llmsr} and LaSR~\cite{grayeli2024lasr} combine LLM program synthesis with evolutionary search for symbolic equation discovery. Another class of autonomous scientific agents, such
+as Coscientist~\cite{boiko2023coscientist} and ChemCrow~\cite{bran2024chemcrow},
+uses laboratory and computational tools to plan, run, and interpret experiments.
+These iterative methods require large amounts of compute and require repeated
+evaluations from an automated checker, making them costly and vulnerable to
+error propagation.
+
+\textbf{Neural Surrogates and Adaptation.} Neural ODEs~\cite{chen2018neuralode}, neural operators such as Fourier Neural Operators~\cite{li2021fno} and DeepONet~\cite{lu2021deeponet},
+and physics-informed neural networks~\cite{raissi2019pinn} can be trained once
+and then used to amortize the cost of running expensive simulations, though physics-informed training can suffer from optimization failure modes on stiff or multiscale dynamics~\cite{krishnapriyan2021pinn}. However, if
+physical parameters change, these models become invalid. Typically, adapting
+them relies on parameter-efficient updates such as LoRA~\cite{hu2022lora},
+meta-learning frameworks such as MAML~\cite{finn2017maml}, or context-informed
+dynamics models~\cite{kirchmeyer2022coda}. These approaches have their
+drawbacks: low-rank adapters restrict internal updates to a fixed low-rank
+subspace and still rely on scarce-sample gradients. Meta-learning and
+context-informed models must be trained on a large number of linked environments
+and cannot generalize outside of that training distribution.

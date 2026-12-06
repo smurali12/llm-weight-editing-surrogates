@@ -1,0 +1,172 @@
+% cs_workshop.sty -- Two-column workshop article style
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{cs_workshop}[2026/12/05 Two-column workshop article style]
+
+\RequirePackage{iftex}
+\RequirePackage[letterpaper, textwidth=6.75in, textheight=9.0in, top=1.0in,
+                centering, columnsep=0.25in, headheight=18pt, headsep=16pt,
+                footskip=26pt]{geometry}
+\RequirePackage{xcolor}
+\definecolor{workshopblue}{HTML}{003366}
+
+% Times font throughout (preserving Computer Modern math)
+\ifPDFTeX
+  \renewcommand{\rmdefault}{ptm}
+\else
+  \RequirePackage[no-math]{fontspec}
+  \setmainfont{Times New Roman}
+\fi
+
+% ICML-style paragraph spacing (no first-line indent, ~5.5pt paragraph gap)
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5.5pt}
+\setlength{\topsep}{4pt}
+\setlength{\partopsep}{0pt}
+\setlength{\emergencystretch}{1.5em}
+
+% Left-aligned short footnote rule
+\renewcommand{\footnoterule}{%
+  \kern-3pt
+  \hrule width 1.6in height 0.4pt
+  \kern 2.6pt
+}
+
+% Running header for pages 2+
+\newcommand{\@icmltitlerunning}{\@title}
+\newcommand{\icmltitlerunning}[1]{\gdef\@icmltitlerunning{#1}}
+
+\def\ps@icml{%
+  \def\@oddhead{\vbox{\hbox to \textwidth{\hfil{\small\bfseries\@icmltitlerunning}\hfil}\vskip 4pt\hrule height 0.6pt}}%
+  \let\@evenhead\@oddhead
+  \def\@oddfoot{\hfil{\small\thepage}\hfil}%
+  \let\@evenfoot\@oddfoot
+}
+\pagestyle{icml}
+
+% Full-width ruled title & author block on Page 1
+\renewcommand{\maketitle}{%
+  \twocolumn[{%
+    \begin{@twocolumnfalse}%
+      \noindent\rule{\textwidth}{1.5pt}\par
+      \vskip 0.14in
+      \begin{center}
+        {\fontsize{14pt}{17pt}\selectfont\bfseries \@title \par}%
+      \end{center}
+      \vskip 0.14in
+      \noindent\rule{\textwidth}{0.6pt}\par
+      \vskip 0.18in
+      \begin{center}
+        {\normalsize\bfseries \@author \par}%
+        \vskip 0.04in
+        {\normalsize MIT \par}%
+      \end{center}
+      \vskip 0.22in
+    \end{@twocolumnfalse}%
+  }]%
+  \thispagestyle{plain}%
+}
+
+% Left-column ICML Abstract
+\renewenvironment{abstract}{%
+  \centerline{\fontsize{11pt}{13pt}\selectfont\bfseries Abstract}%
+  \vspace{0.06in}%
+  \begin{list}{}{%
+    \setlength{\leftmargin}{0.18in}%
+    \setlength{\rightmargin}{0.18in}%
+    \setlength{\topsep}{0pt}%
+    \setlength{\partopsep}{0pt}%
+    \setlength{\parsep}{0pt}%
+    \setlength{\itemsep}{0pt}%
+  }%
+  \item\relax\fontsize{9.5pt}{11.5pt}\selectfont
+}{%
+  \end{list}%
+  \vskip 0.10in
+}
+
+% Section & subsection headings with trailing period (1. Introduction, 4.1. ...)
+\renewcommand{\@seccntformat}[1]{\csname the#1\endcsname.\hspace{0.45em}}
+
+\renewcommand{\section}{%
+  \@startsection{section}{1}{\z@}%
+    {-1.6ex \@plus -0.4ex \@minus -0.2ex}%
+    {0.7ex \@plus 0.2ex}%
+    {\fontsize{11pt}{13pt}\selectfont\bfseries\raggedright}%
+}
+\renewcommand{\subsection}{%
+  \@startsection{subsection}{2}{\z@}%
+    {-1.2ex \@plus -0.3ex \@minus -0.2ex}%
+    {0.5ex \@plus 0.2ex}%
+    {\normalsize\bfseries\raggedright}%
+}
+\renewcommand{\subsubsection}{%
+  \@startsection{subsubsection}{3}{\z@}%
+    {-1.0ex \@plus -0.2ex \@minus -0.2ex}%
+    {0.4ex \@plus 0.2ex}%
+    {\normalsize\bfseries\raggedright}%
+}
+
+% Italic caption label ("Figure 1." / "Table 1.")
+\long\def\@makecaption#1#2{%
+  \vskip 5pt
+  \sbox\@tempboxa{\small \textit{#1.} #2}%
+  \ifdim \wd\@tempboxa >\hsize
+    {\small \textit{#1.} #2\par}%
+  \else
+    \global \@minipagefalse
+    \hb@xt@\hsize{\hfil\box\@tempboxa\hfil}%
+  \fi
+  \vskip 4pt
+}
+
+% Offline author-year citations & ICML hanging-indent References
+\newcommand{\icml@defcite}[3]{%
+  \expandafter\gdef\csname icml@c@#1\endcsname{#2}%
+  \expandafter\gdef\csname icml@y@#1\endcsname{#3}%
+}
+\newcommand{\icmlbibitem}[3]{%
+  \immediate\write\@auxout{\string\icml@defcite{#1}{\unexpanded{#2}}{\unexpanded{#3}}}%
+  \item\hypertarget{bib:#1}{}\ignorespaces
+}
+
+\newif\if@icmlfirstcite
+\DeclareRobustCommand{\cite}[1]{%
+  (%
+  \@icmlfirstcitetrue
+  \@for\@icmlkey:=#1\do{%
+    \if@icmlfirstcite\@icmlfirstcitefalse\else; \fi
+    \ifcsname icml@c@\@icmlkey\endcsname
+      \hyperlink{bib:\@icmlkey}{\csname icml@c@\@icmlkey\endcsname}%
+    \else
+      \textbf{?}\G@refundefinedtrue
+    \fi
+  }%
+  )%
+}
+\DeclareRobustCommand{\citeyearpar}[1]{%
+  (%
+  \ifcsname icml@y@#1\endcsname
+    \hyperlink{bib:#1}{\csname icml@y@#1\endcsname}%
+  \else
+    \textbf{?}\G@refundefinedtrue
+  \fi
+  )%
+}
+
+\renewenvironment{thebibliography}[1]{%
+  \section*{\refname}%
+  \begin{list}{}{%
+    \setlength{\leftmargin}{0.18in}%
+    \setlength{\itemindent}{-0.18in}%
+    \setlength{\labelwidth}{0pt}%
+    \setlength{\labelsep}{0pt}%
+    \setlength{\itemsep}{4pt}%
+    \setlength{\parsep}{0pt}%
+    \setlength{\topsep}{2pt}%
+  }%
+  \small\raggedright
+}{%
+  \end{list}%
+}
+
+\endinput

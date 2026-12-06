@@ -1,0 +1,20 @@
+\section{Discussion and Conclusion}
+\label{sec:discussion}
+
+\subsection{When Direct Weight Editing Helps (and When It Doesn't)}
+
+Direct LLM weight editing succeeds over fine-tuning because it accounts for measurement noise, uncovers the underlying mechanism of the system, and keeps predictions within physical limits. On \sys{rxn}, this advantage over gradient fine-tuning transfers across all three frontier LLM families tested here: Gemini~4~Neon, Claude~Opus~5.5, and GPT-6~Astra all beat fine-tuning by more than an order of magnitude across budgets, although all three models struggle on the severely underconstrained \sys{lv} $n=4$ regime (Section~\ref{sec:model_benchmark}). Within these compact surrogates, the editor pinpoints the weights that matter and modifies only a small subset of parameters to lower trajectory error substantially.
+
+The central question for LLM weight editing is what mechanism drives its accuracy and how it compares against classical pipelines that produce an equivalently updated standalone neural surrogate. Inspecting our transcripts, we see a two-stage mechanism. The LLM performs analytical or neuro-symbolic system verification by checking conservation laws and accounting for noise, then maps the inferred vector field into a change in the network's weights.
+
+However, these results show that LLM editors are not a universal replacement for classical estimation; rather, they are most useful when measurements are scarce, when a fast standalone neural surrogate is required, or when the governing equations are incomplete or unavailable (\sys{rxn\_struct} and \texttt{nophysics}). Conversely, when governing equations are complete and abundant data are available, fitting rate constants with sparse least squares (\meth{B3\_bic}) is orders of magnitude faster at adaptation time (sub-second fitting vs.\ minutes of LLM inference) with zero token cost and lower error, making it preferable whenever running a numerical ODE solver at test time is acceptable. In contrast, direct weight editing has a one-time training cost to produce a fast, standalone surrogate for repeated downstream rollouts.
+
+\subsection{Limitations}
+
+There are two main limitations to this work. First, the LLM editor struggles in systems where editing the output layer is not sufficient, as shown in its performance on the \sys{mm} system. Second, the systems and surrogates used in these experiments are compact and synthetic. Although we inject observation noise to mimic experimental data collection, real-world measurements typically exhibit more complex noise, unmodeled experimental artifacts, and larger-scale dynamics than these benchmarks capture.
+
+\subsection{Conclusion and Reproducibility}
+
+Frontier language models can directly edit the weights of trained scientific neural surrogates from a handful of noisy measurements and consistently outperform gradient fine-tuning. While preserving physical limits, they can also discover missing reaction pathways when stated equations are incomplete or withheld. Natural next steps for this approach are pairing LLM editors with fast numerical solvers and scaling these tests to larger scientific architectures and real experimental measurements.
+
+\textbf{Reproducibility.} Ancillary reproducibility files are provided under \texttt{anc/}: prompt templates are in \texttt{anc/prompts/}, training, baseline, and hyperparameter-grid configurations are in \texttt{anc/configs/}, and perturbations, surrogates, baselines, and blinded sandboxes are generated deterministically by \texttt{anc/src/} and \texttt{anc/scripts/} from fixed seeds in \texttt{anc/configs/systems.yaml}.
